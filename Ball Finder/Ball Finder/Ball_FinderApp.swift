@@ -9,9 +9,19 @@ import SwiftUI
 
 @main
 struct Ball_FinderApp: App {
+    @State private var showingSplash = true
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ZStack {
+                ContentView()
+                
+                if showingSplash {
+                    SplashView(isPresented: $showingSplash)
+                        .transition(.opacity)
+                        .zIndex(999)
+                }
+            }
         }
     }
 }

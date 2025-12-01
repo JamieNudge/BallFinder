@@ -10,18 +10,12 @@ import PhotosUI
 
 struct TrainingView: View {
     @ObservedObject var trainingManager: MLTrainingManager
-    @State private var showingImagePicker = false
-    @State private var selectedImageType: ImageType = .ball
-    @State private var selectedItem: PhotosPickerItem?
+    @State private var selectedBallItems: [PhotosPickerItem] = []
+    @State private var selectedBackgroundItems: [PhotosPickerItem] = []
     @State private var showingTrainingAlert = false
     @State private var trainingError: Error?
     @State private var showingBallGuidance = false
     @State private var showingBackgroundGuidance = false
-    
-    enum ImageType {
-        case ball
-        case notBall
-    }
     
     var body: some View {
         NavigationView {
@@ -78,10 +72,10 @@ struct TrainingView: View {
                     // Add Photos Buttons
                     VStack(spacing: 12) {
                         HStack(spacing: 12) {
-                            PhotosPicker(selection: $selectedItem, matching: .images) {
+                            PhotosPicker(selection: $selectedBallItems, maxSelectionCount: 20, matching: .images) {
                                 HStack {
                                     Image(systemName: "photo.badge.plus")
-                                    Text("Add Ball Photo")
+                                    Text("Add Ball Photos")
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding()
@@ -89,9 +83,8 @@ struct TrainingView: View {
                                 .foregroundColor(.white)
                                 .cornerRadius(12)
                             }
-                            .onChange(of: selectedItem) { _, newItem in
-                                selectedImageType = .ball
-                                loadImage(from: newItem)
+                            .onChange(of: selectedBallItems) { _, newItems in
+                                loadBallImages(from: newItems)
                             }
                             
                             Button(action: { showingBallGuidance = true }) {
@@ -102,10 +95,10 @@ struct TrainingView: View {
                         }
                         
                         HStack(spacing: 12) {
-                            PhotosPicker(selection: $selectedItem, matching: .images) {
+                            PhotosPicker(selection: $selectedBackgroundItems, maxSelectionCount: 20, matching: .images) {
                                 HStack {
                                     Image(systemName: "photo.badge.plus")
-                                    Text("Add Background Photo")
+                                    Text("Add Background Photos")
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding()
@@ -113,9 +106,8 @@ struct TrainingView: View {
                                 .foregroundColor(.white)
                                 .cornerRadius(12)
                             }
-                            .onChange(of: selectedItem) { _, newItem in
-                                selectedImageType = .notBall
-                                loadImage(from: newItem)
+                            .onChange(of: selectedBackgroundItems) { _, newItems in
+                                loadBackgroundImages(from: newItems)
                             }
                             
                             Button(action: { showingBackgroundGuidance = true }) {
@@ -183,9 +175,15 @@ struct TrainingView: View {
                             .disabled(!trainingManager.canTrain)
                             
                             if !trainingManager.canTrain {
-                                Text("Need \(10 - trainingManager.ballImageCount) more ball photos and \(10 - trainingManager.nonBallImageCount) more non-ball photos")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                if trainingManager.modelTrained {
+                                    Text("Add at least 1 ball photo and 1 background photo to re-train")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                } else {
+                                    Text("Need \(10 - trainingManager.ballImageCount) more ball photos and \(10 - trainingManager.nonBallImageCount) more non-ball photos to start")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
                             }
                         }
                         
@@ -252,21 +250,42 @@ struct TrainingView: View {
         }
     }
     
-    private func loadImage(from item: PhotosPickerItem?) {
-        guard let item = item else { return }
+    private func loadBallImages(from items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
         
         Task {
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
-                if selectedImageType == .ball {
-                    trainingManager.addBallImage(image)
-                } else {
-                    trainingManager.addNonBallImage(image)
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    await MainActor.run {
+                        trainingManager.addBallImage(image)
+                    }
                 }
             }
-            selectedItem = nil
+            await MainActor.run {
+                selectedBallItems = []
+            }
         }
     }
+    
+    private func loadBackgroundImages(from items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        
+        Task {
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    await MainActor.run {
+                        trainingManager.addNonBallImage(image)
+                    }
+                }
+            }
+            await MainActor.run {
+                selectedBackgroundItems = []
+            }
+        }
+    }
+    
 }
 
 // MARK: - Stat Card

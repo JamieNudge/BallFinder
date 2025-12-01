@@ -79,7 +79,13 @@ class MLTrainingManager: ObservableObject {
     }
     
     var canTrain: Bool {
-        ballImageCount >= 10 && nonBallImageCount >= 10
+        // First training: need 10+ of each
+        // After that: just need at least 1 of each (cumulative learning)
+        if modelTrained {
+            return ballImageCount >= 1 && nonBallImageCount >= 1
+        } else {
+            return ballImageCount >= 10 && nonBallImageCount >= 10
+        }
     }
     
     // MARK: - Train Model
